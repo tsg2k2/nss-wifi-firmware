@@ -1,0 +1,28 @@
+# region-lint ratchet baseline: max allowed escape-hatch count per datapath file.
+# The lint FAILS if a file's count EXCEEDS its baseline (a new escape hatch), and
+# NAGS you to lower the baseline if a file drops below it (progress you should lock
+# in). Goal is 0 everywhere; ratchet down as the datapath converts to typed handles.
+# The escape hatches are the unvalidated-address class (a bad address here can reset the
+# whole SoC silently), so each remaining one is a deliberate, explained exception.
+# Format: <path> <max-count>
+# nss_hmt_engines.c: the grant-time refill-HP re-seed reads the live SW2RXDMA HP shadow via
+# its host-published paddr (rf_hp_pa), inherently a paddr->handle op with no typed form; the
+# cfg_gate lane-serialization primitive needs a `volatile` gate word (the busy-wait must
+# re-read it) and a writeback cast; H2N knobs are read at cfg time with the sanctioned
+# tcm_sync_inv((void *)&MB->field) idiom.
+src/nss_hmt_engines.c 25
+# nss_stages.c: the live host buf_table paddr read in refill_recycle (nomap_at on a
+# host-supplied DDR base); rbr_reclaim reads the host-produced rx-error return ring through a
+# `volatile u32 *` after xline_inv, like exc_reclaim, deliberately NOT nomap_rd (that issues a
+# speculative sync per word in the cache-op-free steady-state reap loop). Its address is the
+# fw's own carve (NSS_RGN_RBR_PA) masked by the published capmask. The single-vdev resolve
+# reads the TDEV table through the shared tdev_gen/tdev_scan (mb_peek_pa).
+src/nss_stages.c 17
+src/nss_lib.c 4
+# The lane engine (lane.h / lane_wbm.c / lane_dl.c / lane_run.c): the moveio ring/counter
+# accesses and the WBM slot cursor (volatile u32 *). Compound literals such as
+# (nomap_t){IMEM_ADDR} are counted too: they would issue cache ops on non-cacheable SRAM.
+src/lane.h 1
+src/lane_wbm.c 8
+src/lane_dl.c 12
+src/lane_run.c 0

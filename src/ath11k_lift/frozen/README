@@ -1,0 +1,12 @@
+Frozen ath11k layouts
+=====================
+
+hal_desc.h, hal_tx.h and rx_desc.h are ath11k's (BSD-3-Clause-Clear), copied from the patched
+backports tree OpenWrt builds (mac80211 package, ath11k patches applied). nss_ath11k_leaves.c and
+a11k_bits_check.c compile against them, so the firmware builds without an ath11k tree.
+
+gen.sh A11K_TREE=<ath11k source dir> compares these files with the live ones and fails on any
+difference; the OpenWrt firmware package passes its ath11k tree, so a layout change in ath11k (an
+upstream bump, an ath11k patch) stops the firmware build instead of shipping a mismatched image.
+To re-freeze: check what moved, copy the three files from the live tree, rebuild, and update
+build/release.sha256 if the image changed.

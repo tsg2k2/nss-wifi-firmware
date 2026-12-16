@@ -1,0 +1,10 @@
+# line-lint baseline: mixed-direction cache lines whose fw publishes are still CACHED stores.
+# A line listed here nags instead of failing. Goal is empty -- either convert the publish to
+# mb_pub_io/mb_bump_io or move the field off the shared line.
+#
+# Example of what this catches: line 0x360 carries the
+# host-written exc_capmask/buftab_base/fp_set_base/fp_set_capmask together with exc_head and
+# fp_injected/fp_seeded. A cached mb_bump(fp_injected) fires once per injected frame and
+# writes that line back from the fw's cache over four host-written fields; ath11k publishes
+# buftab_base from a workqueue, potentially long after the fw cached the line, so it could be
+# silently reverted. Its fw publishes are moveio, so the line needs no entry here.

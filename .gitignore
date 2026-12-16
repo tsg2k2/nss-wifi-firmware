@@ -1,0 +1,13 @@
+# Locally built Ubicom32 GCC/binutils toolchain (regenerable)
+toolchain/
+# Build artifacts
+*.o
+*.elf
+*.map.tmp
+*.gen.lds
+out/
+# editor/OS cruft
+.idea/
+*.swp
+.DS_Store
+src/ath11k_lift/gen/

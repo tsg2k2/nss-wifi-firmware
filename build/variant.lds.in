@@ -1,0 +1,22 @@
+OUTPUT_ARCH(ubi32)
+ENTRY(_start)
+SECTIONS {
+  . = NSS_LINK_BASE;
+  .start : { *(.start) }
+  .text  : { @DDR_TEXT@ }
+  .data  : { *(.data*) }
+  . = ALIGN(4);
+  __bss_start = .;
+  .bss   : { *(.bss*) *(COMMON) }
+  . = ALIGN(4);
+  __bss_end = .;
+  . = NSS_MAP_ADDR;
+  .map   : { *(.map) }
+@TCM_PARTITION@
+  /* The remoteproc resource table (src/rsc_table.c, nss_abi_rsc.h): in the DDR image after the
+   * .tcmtext load image, so no code or data address moves for it. VMA == LMA, said explicitly:
+   * after .tcmtext's AT() the linker would otherwise carry its LMA offset over. */
+  __rsc_table = ALIGN(__tcmtext_lma + SIZEOF(.tcmtext), 64);
+  .resource_table __rsc_table : AT(__rsc_table) { KEEP(*(.resource_table)) }
+  ASSERT(SIZEOF(.resource_table) > 0, "no .resource_table: src/rsc_table.c not linked")
+}

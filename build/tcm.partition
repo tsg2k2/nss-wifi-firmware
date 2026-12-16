@@ -1,0 +1,36 @@
+# tcm.partition — SINGLE SOURCE for the fixed on-chip TCM layout.
+# Sourced by gen.sh, which feeds these to BOTH the linker (templated into
+# tcm.lds.inc) and the assembler (--defsym into crt.S). One place to change
+# the partition; lds and asm can never drift (R6).
+#
+# CODE/DATA/STACK partition. With the reset bank mask the core fetches instructions only
+# below ~0x3f00c000: code low in the fetchable bank (.tcmtext), per-lane stacks HIGH in the
+# non-fetchable data bank growing DOWN from the TCM top 0x3f030000. With 9 spawned contexts
+# (tid1..9) at 8 KB each, base 0x3f01e000 puts tid9's sp exactly on 0x3f030000 and keeps
+# every stack (0x3f01e000..0x3f030000) above the 0x3f00c000 code boundary.
+# NOTE: relocating the stacks is a BEHAVIORAL change -> smoke-test on hardware.
+TCM_BASE=0x3f000000              # TCM base (core-local) == scrub start, .tcmbss VMA
+TCM_TOP=0x3f030000              # TCM end (192 KB) == scrub end, == top of the lane stacks
+TCM_TEXT_VMA=0x3f000400         # .tcmtext VMA — packed right after .tcmbss.
+                                # .tcmbss is only ~768 B, so starting code at 0x3f004000 would
+                                # leave ~15 KB of the FETCHABLE bank (the scarcest resource) empty.
+                                # The fetchable window (reset bank mask) is
+                                # 0x3f000000..~0x3f00c000; using it from 0x3f000400 gives
+                                # 47 KB of code (+47%) => 4 worker lanes/core instead of 3.
+                                # ⚠ BEHAVIORAL: relocates all .tcmtext code — hardware
+                                # smoke-test required (the link ASSERTs below catch overflow,
+                                # not a bad fetch address).
+TCM_STACK_BASE=0x3f01e000       # per-lane stack region base (high data bank); sp = base + tid*stride, tid9 -> 0x3f030000
+TCM_STACK_STRIDE_LOG2=13        # 0x2000 = 8 KB per lane
+TCM_IBANKS=                     # empty: leave the OCMC bank mask (0x3c000700) as the core resets it, code
+                                # window 0x3f000000..0x3f00c000 (6 banks). N: crt.S writes the mask
+                                # (1 << N) - 1 before the TCM scrub, and the window becomes N x 8 KB.
+TCM_TEXT_PAD=0                  # bytes of zeros at the start of .tcmtext: a PROBE knob only (moves the code
+                                # above a bank boundary to test that it executes there)
+TCM_FETCH_BANKS=                # PROBE knob only: the window the link assert allows, when it must differ from
+                                # TCM_IBANKS (a control image laid out past the banks the core fetches from)
+TCM_ALLTEXT=                    # 1: link ALL .text into .tcmtext but crt.S's own (chip_init and the boot code run
+                                # before crt.S copies .tcmtext in, so they stay in DDR). Needs the wider window.
+TCM_LANEDATA=                   # 1: the per-lane state (struct lane & the small per-lane tables, lane.h LANE_STATE)
+                                # lives in TCM above the spawned lanes' stacks instead of cached DDR. The TCM scrub
+                                # zeroes it; nothing outside the core reads it.

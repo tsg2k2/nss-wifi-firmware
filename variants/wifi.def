@@ -1,0 +1,12 @@
+# wifi -- the NSS Wi-Fi offload image for the IPQ807x: three worker lanes (one lane engine copy each
+# in TCM). A board stages one lane per radio from its device tree;
+# a worker without a lane parks, and the uplink spreads the REO rings over the staged workers.
+# Tested: three lanes (the CR1000A: two SoC radios and a QCN9074) and two (its SoC radios only).
+NAME=wifi
+LANE_COUNT=4
+# TCM: fifteen 8 KB code banks (the reset mask enables six), every C function in them, and the
+# lanes' state in the TCM above the lane stacks: -2..-11 % cycles per frame against the same code
+# in DDR.
+TCM_IBANKS=15
+TCM_ALLTEXT=1
+TCM_LANEDATA=1
