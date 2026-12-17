@@ -25,8 +25,18 @@ repository against those headers.
 
 ## Building
 
-The build needs the Ubicom32 cross toolchain (OpenWrt builds it as the `ubi32-binutils` and
-`ubi32-gcc` host packages) and a prepared OpenWrt tree for the contract headers and ath11k:
+The usual way to build it is from the CR1000A OpenWrt tree (see its `README-CR1000A.md`): the
+`nss-wifi-firmware` package fetches this repository, builds it and checks the certified hash.
+
+To build it on its own, the build needs the Ubicom32 cross toolchain and that OpenWrt tree,
+prepared for the contract headers and ath11k:
+
+```
+make package/devel/ubi32-gcc/host/compile    # ubi32-binutils + ubi32-gcc
+make package/kernel/mac80211/prepare         # unpacked ath11k sources
+```
+
+then, from this repository:
 
 ```
 UBI32_TOOLCHAIN=<openwrt>/staging_dir/hostpkg/ubi32 \
