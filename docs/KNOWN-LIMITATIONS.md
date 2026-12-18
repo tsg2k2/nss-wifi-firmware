@@ -9,8 +9,13 @@ Multicast and broadcast frames are always handed to the host. The bridge's
 multicast-to-unicast then makes one copy per subscribed Wi-Fi client, and
 ath11k transmits each copy from the ARM.
 
-Measured: one group from a LAN port to four Wi-Fi clients on
-three radios, 1316-byte UDP (the IPTV packet size).
+Measured on release 8, the numbers in the release 9 README: one group from
+a wired host to one 5 GHz client arrives without loss at 50 and 200 Mbit/s.
+The router's idle time falls from 99 % to 92 % at 50 Mbit/s, 82 % at 200
+Mbit/s (about 17-18 % of the CPU) and 74 % with 600 Mbit/s offered.
+
+An older measurement (release 1) with one group to four Wi-Fi clients on
+three radios, 1316-byte UDP (the IPTV packet size):
 
 | Group rate | Loss per client | Router idle |
 |---|---|---|
@@ -19,9 +24,11 @@ three radios, 1316-byte UDP (the IPTV packet size).
 | 100 Mbit/s | 10.9 % | 52 % |
 | 200 Mbit/s | capped at ~74 Mbit/s | 51 % |
 
-One or two HD streams are fine; several 4K streams to several clients are
-not. The fix needs the firmware lanes to replicate a group to several radios
-(a PPE rule can queue a frame to only one lane). Deferred.
+That case has not been measured again. The CPU makes one copy per
+subscribed client, so the cost grows with the number of clients: several
+4K streams to several clients can still overload it. The fix needs the
+firmware lanes to replicate a group to several radios (a PPE rule can
+queue a frame to only one lane). Deferred.
 
 Unicast streaming (HLS, DASH and most IPTV apps today) is offloaded.
 
@@ -41,6 +48,25 @@ The router as a Wi-Fi client is offloaded when it routes: a station uplink
 point and a station on the same radio, the clients routed out through the
 station). Routed traffic between two SSIDs (a guest network and the LAN) is
 offloaded too, on the same radio or across radios.
+
+## IPv6 with extension headers
+
+IPv6 packets that carry extension headers stay on the host path. Plain IPv6
+is offloaded like IPv4, routed and bridged.
+
+## How many Wi-Fi clients are offloaded
+
+About 40 bridged Wi-Fi clients are offloaded (measured on release 4).
+More clients work; their traffic runs on the CPU.
+
+## Jumbo frames and Wi-Fi
+
+The wired ports and the LAN bridge can run at MTU 9000 with the offload
+armed. The Wi-Fi interfaces stay at MTU 1500. A packet larger than the
+Wi-Fi MTU is never offloaded to Wi-Fi (the steering rule checks the length
+and the firmware drops a frame that arrives split); it goes to the host,
+which handles it as Linux does: a bridged frame that is too big is
+dropped, a routed packet is fragmented or answered with ICMP "too big".
 
 ## 4-address (WDS) stations: how many are offloaded
 
@@ -71,14 +97,22 @@ second of the stall, until the offload restarts.
 ## A radio whose firmware crashes
 
 When a radio's own (ath11k) firmware crashes, the offload takes every
-radio back to the native ath11k datapath at once, and about a minute and a half
-later (it waits 75 s for the crashed radio) re-arms with the radios that
-are still up. The crashed radio stays on the native path. On this board
-ath11k's crash recovery does not work for either radio, with or without
-the offload (the QCN9074 loops on its RDDM reset, the IPQ8074 radios
-restart their Q6 but WMI stays down), so a crashed radio is back only
-after a reboot. If a recovery ever completes, the offload takes the radio
-back on its own.
+radio back to the native ath11k datapath, ath11k restarts the radio, and the
+offload re-arms by itself once the radio is back. Wi-Fi clients of the
+crashed radio are disconnected and reconnect: they are back in 6 to 16 s,
+depending on how fast the client reconnects (an OpenWrt station took 6 s,
+a PC client 16 s). Throughput comes back: two crashes in a row gave 1.59 Gbit/s
+downlink before, then 1.59 and 1.54 after.
+
+The disconnect is on purpose. After a firmware restart, mac80211 restores
+each station with its keys, but the firmware restarts its transmit packet
+numbers from zero and has lost its block-ack sessions, so clients would
+drop the downlink as replays. ath11k now reports every station of the
+restarted radio as lost, as a firmware kick-out would, so hostapd
+disconnects them and they reconnect with fresh keys. This needs hostapd's
+`disassoc_low_ack` (on by default).
+
+The forced-crash tests were on the IPQ8074 radios (2.4/5 GHz).
 
 Fixed, both found with simulated crashes under load: (1) a
 radio crash no longer leaves the router deaf on its wired ports -- the dead
@@ -90,3 +124,17 @@ a device it is recovering alone.
 
 A crash in the few seconds between arming and the hand-over to the
 firmware makes the arm fail; `/etc/init.d/nss-offload restart` arms again.
+
+## 4-stream 5 GHz clients can stay at 80 MHz
+
+A 4-stream 5 GHz client, such as a second CR1000A as a WDS station, can
+drop to 80 MHz and about 1 Gbit/s after some hours: the radio firmware's
+rate control stops trying 160 MHz. Not seen with 2-stream clients.
+
+    iw dev phy0-ap0 set bitrates
+
+(your 5 GHz AP interface, see `iw dev`) brings 160 MHz back without
+disconnecting anyone (1.18 -> 1.45 Gbit/s in a 24 h soak).
+
+This is the radio firmware, not the offload, and the offload will not work
+around it: use the command above when it happens.
