@@ -709,6 +709,11 @@ LANEFN u32 dl_wbm_pass(const u32 li)
 		DIAG_CRUMB(CRUMB_WBMPROD, li + 2u, tcm_io_read(c->wbm_hp_pa));
 	if (!(c->wbm_desc && c->wbm_base && c->wbm_rsize))
 		return 0u;
+	/* a gone lane's ring is not ours: ath11k frees it, and the memory is soon a ring of the
+	 * restarted radio. The drain zeroes each entry it consumes, and its bound, the HP shadow,
+	 * is the new ring's: it wiped live entries, and the radio firmware died of a bus error */
+	if (lane_dbs[li].gone)
+		return 0u;
 	/* the producer index bounds the drain; an untrustworthy HP disables the bound (never stalls) */
 	whp = c->wbm_hp_pa ? tcm_io_read(c->wbm_hp_pa) : c->wbm_rsize;
 	if (whp >= c->wbm_rsize)

@@ -56,6 +56,10 @@ LANEFN void lane_run(const u32 li)
 		DIAG_CRUMB(CRUMB_PHASE2, li + 2u, 0x41u | (l->st.it << 8));
 		DL_PHASE(li, 0x04u);
 		DIAG_CRUMB(CRUMB_PHASE2, li + 2u, 0x04u | (l->st.it << 8));
+		if (lane_dbs[li].gone) {	/* a frame that came after the shed: the next pass drops it */
+			dl_host_flush(li);
+			continue;
+		}
 		batch = dl_consume(li, inflight);
 		dl_batch_end(li, batch);
 		dl_host_flush(li);		/* one host ring per pass, after its last publish */
