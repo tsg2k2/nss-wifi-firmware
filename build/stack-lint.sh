@@ -16,9 +16,18 @@ set -e
 here=$(dirname "$0")
 elf=$1; log2=${2:-13}; root=${3:-hmt_thread}
 [ -n "$elf" ] && [ -f "$elf" ] || { echo "stack-lint: usage: stack-lint.sh <linked.elf> [stride_log2] [root]"; exit 0; }
-OBJDUMP=${OBJDUMP:-$here/../toolchain/install/bin/ubi32-elf-objdump}
-NM=${NM:-$here/../toolchain/install/bin/ubi32-elf-nm}
-[ -x "$OBJDUMP" ] && [ -x "$NM" ] || { echo "stack-lint: no objdump/nm -- skipping"; exit 0; }
+# the tools: OBJDUMP/NM, else the toolchain the build uses (UBI32_TOOLCHAIN), else the
+# repository's own, else PATH. Without them the depth is unknown: that fails, it does not skip.
+tool() {
+	for t in ${UBI32_TOOLCHAIN:+$UBI32_TOOLCHAIN/bin/ubi32-elf-$1} $here/../toolchain/install/bin/ubi32-elf-$1; do
+		[ -x "$t" ] && { echo "$t"; return; }
+	done
+	command -v ubi32-elf-$1 || true
+}
+OBJDUMP=${OBJDUMP:-$(tool objdump)}
+NM=${NM:-$(tool nm)}
+[ -n "$OBJDUMP" ] && [ -x "$OBJDUMP" ] && [ -n "$NM" ] && [ -x "$NM" ] ||
+	{ echo "stack-lint: FAIL: no ubi32-elf-objdump/nm (set UBI32_TOOLCHAIN, or OBJDUMP and NM)"; exit 1; }
 dis=$(mktemp); syms=$(mktemp); trap 'rm -f "$dis" "$syms"' EXIT
 "$OBJDUMP" -d "$elf" > "$dis" 2>/dev/null
 "$NM" -n "$elf" > "$syms" 2>/dev/null
