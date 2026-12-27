@@ -79,21 +79,23 @@ _Static_assert(UL_TICK_MPT >= 5000u && UL_TICK_MPT <= 125000u, "tick period outs
 
 /* RXFILL head-pointer prime: on the FIRST consume (PROD advanced => the host has published the
  * geometry) seed rf_hp from THIS LANE'S OWN live RXFILL PROD register, the index the host
- * prefilled to. A single shared mailbox field would be overwritten by the next lane's staging
- * and prime this lane into the wrong slots. Fall back to the mailbox field only when the
- * register reads 0 (a full-ring prefill wraps PROD to 0; the host sets dl_rf_hp = NENT then). */
+ * prefilled to. The mailbox field is shared: the host writes it for every lane it stages, so
+ * its VALUE is the last lane's and must never prime another lane (it did, when this lane's
+ * prefill ended exactly at the ring's wrap and its register read 0: the lane then posted from
+ * another lane's index, over slots the EDMA had not fetched). A register that reads 0 once the
+ * host has staged anything IS a prefill that wrapped to slot 0, which is rf_ne in the host's
+ * encoding; the mailbox only tells whether the host has staged at all. */
 static inline __attribute__((always_inline)) u32 prime_rf_hp(u32 rf_ne, mmio_t rf_hp_db)
 {
 	u32 h = mmio_rd_tcm(rf_hp_db) & 0xffffu;	/* per-lane live RXFILL PROD (host prefill index) */
 
-	if (h == 0u) {					/* wrap-to-0 (full prefill) or reg not yet visible: use the mbox */
+	if (h == 0u) {					/* wrapped to slot 0, or nothing staged yet */
 		tcm_sync_inv((void *)&MB->dl_rf_hp.v);
-		h = MB->dl_rf_hp.v;
+		h = MB->dl_rf_hp.v ? rf_ne : 0u;
 	}
 	/* A bad or unpublished value is NOT guessed (it was: 256). A guessed head posts over
 	 * RXFILL slots the EDMA has not fetched -- two owners of one buffer. 0 = no trustworthy
-	 * head; dl_prime parks the lane. rf_ne itself is the host's encoding of a
-	 * wrapped prefill (nss_peek writes NENT for index 0), masked back to slot 0 at the post. */
+	 * head; dl_prime parks the lane. rf_ne is masked back to slot 0 at the post. */
 	if (h > rf_ne) h = 0u;
 	return h;
 }
