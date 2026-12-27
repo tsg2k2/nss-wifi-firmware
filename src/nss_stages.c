@@ -625,8 +625,12 @@ static int refill_recycle_locked(u32 pd, u32 buf_lo, u32 info1, u32 *rf_base,
 	LOC_CRUMB(0x6fu);		/* waiting for the lock */
 	nss_rf_lock();
 	LOC_CRUMB(0x70u);
-	if (!g_rf_live && (!g_ul_granted || !rf_seed_all(rf_rsize, n_refill)))
-		goto out;			/* not granted: the ring is the host's, drop the recycle */
+	/* Not granted: the ring is the host's, and nothing here touches it or its cursor's
+	 * register. The buffer still joins the queue (the last grant's injects complete under
+	 * GO=0, ul_infl_retire); rf_pool_fill writes it out after the next grant. Dropping it
+	 * here lost up to a lane's in-flight count of RX buffers at every revoke. */
+	if (!g_rf_live && g_ul_granted && !rf_seed_all(rf_rsize, n_refill))
+		goto out;			/* granted, but the cursors do not seed: drop the recycle */
 	if (!refg_admit(pd, info1, li)) {	/* DUP: drop, do NOT re-enqueue (would wild the MAC) */
 		g_refg_dup++;
 		goto out;
