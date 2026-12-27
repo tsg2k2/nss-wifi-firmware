@@ -581,7 +581,7 @@ static int rf_seed_all(const u32 *rf_rsize, u32 n_refill)
 			g_rf_cur[i] = 0u;		/* unconfigured (or the host test): ring from 0 */
 			continue;
 		}
-		hp = nomap_rd(nomap_at(g_rf_hp_pa[i]));
+		hp = nomap_rd_io(nomap_at(g_rf_hp_pa[i]));	/* uncached: the host moves this word between grants */
 		if (hp >= rf_rsize[i] || (hp % REF_ESIZE) != 0u) {
 			g_rfhp_badseed++;
 			if (++g_rf_seed_run >= RF_SEED_DEAD_N)
