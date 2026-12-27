@@ -337,6 +337,11 @@ _start:
 	 * caller, and .tcmtext is ~16.7 MB below this DDR boot code -- the linker wraps an out-of-reach
 	 * `call` silently (0x43013054 for hmt_aggregator) */
 73:
+	/* tid0's stack: back to the top of its declared carve (NSS_RGN_TID0STK), whatever the
+	 * context provisioning above left in sp. Nothing lives on it here: hmt_aggregator
+	 * never returns. */
+	moveai	sp, #%hi(NSS_BASE + 0x280000)
+	lea.1	sp, %lo(NSS_BASE + 0x280000)(sp)
 .ifdef TCM_ALLTEXT
 	moveai	a3, #%hi(hmt_aggregator)
 	lea.1	a3, %lo(hmt_aggregator)(a3)
