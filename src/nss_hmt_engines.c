@@ -1226,12 +1226,21 @@ DLTCM static u32 uplink_reap_pass(struct ulane *u)
 				/* ★ NO LANE-COUNT GATE: the exc cursors are shared and TAS-locked, so every
 				 * worker may except. A to-router flow is a permanent SEED; with the exception
 				 * path shut it would be injected to the WAN and black-holed. */
+				/* A frame the gate below does not judge (excepted to the host, or
+				 * dropped for its length) still passes through it for the cipher
+				 * latch: when it is an MPDU's first MSDU, the other subframes must be
+				 * judged against THIS MPDU's cipher, not the one the ring's last gated
+				 * MPDU left (an open client's, beside a protected BSS). Rare path. */
+				if (is_ctrl || is_seed || !u->rf.len || u->rf.len > 0x600u)
+					(void)ul_secgate(u);
 				if ((is_ctrl || is_seed) && exc_take(u, is_eapol, is_seed))
 					continue;		/* excepted (ath11k owns u->rbuf) or refused as stale:
 								 * either way NO egress, NO recycle */
-				if (is_seed) {
-					u->dropped++;	/* exc full (or multi-lane, no exc): DROP the
-							 * seed -- L4 retransmits; never inject a miss */
+				if (is_seed || is_ctrl) {
+					u->dropped++;	/* exc full: DROP it -- L4 (or the 802.1X / ARP
+							 * retry) resends. Never inject a miss, and never a
+							 * control frame: it has no flow entry, and the host
+							 * bridge and firewall would not see it */
 				} else if (u->rf.len && u->rf.len <= 0x600u) {
 					/* ★ THE RX SECURITY GATE. An inject bypasses mac80211's checks, so the
 					 * MAC's own verdict stands in for them: an FCS, decrypt or TKIP-MIC error,
